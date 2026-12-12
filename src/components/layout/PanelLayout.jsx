@@ -2,12 +2,14 @@ import { LogOut, Menu, X } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import useNotificationPopup from "../../hooks/useNotificationPopup";
 import { Logo } from "./PublicLayout";
 
 export default function PanelLayout({ menu, title }) {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const nav = useNavigate();
+  useNotificationPopup(!!user);
   const Side = (
     <aside className="flex h-full w-64 flex-col border-r border-slate-200 bg-white">
       <div className="flex items-center justify-between px-5 py-4">
