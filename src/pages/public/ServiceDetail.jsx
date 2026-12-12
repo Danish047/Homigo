@@ -277,6 +277,7 @@ export default function ServiceDetail() {
                 {Number(preview.data.discount) > 0 && <div className="flex justify-between text-emerald-700"><span>Discount ({preview.data.coupon})</span><span>-{money(preview.data.discount)}</span></div>}
                 <div className="flex justify-between text-slate-500"><span>Convenience fee</span><span>{money(preview.data.convenience_fee)}</span></div>
                 <div className="flex justify-between text-slate-500"><span>Taxes</span><span>{money(preview.data.tax)}</span></div>
+                {Number(preview.data.previous_dues) > 0 && <div className="flex justify-between text-amber-700"><span>Earlier cancellation fee</span><span>{money(preview.data.previous_dues)}</span></div>}
                 <div className="flex justify-between border-t pt-2 text-base font-bold"><span>Total</span><span>{money(preview.data.total)}</span></div>
               </div>
             ) : null}
