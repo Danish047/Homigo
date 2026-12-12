@@ -29,13 +29,13 @@ export default function PartnerDashboard() {
         </div>
       )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <StatCard icon={BellRing} tone="amber" label="Open job requests" value={<Link to="/partner/requests" className="hover:underline">{d.job_requests}</Link>} hint="First to accept gets the job" />
-        <StatCard icon={Clock} tone="amber" label="Pending acceptance" value={d.pending_acceptance} hint="Accept within SLA" />
-        <StatCard icon={CalendarCheck} label="Today's jobs" value={d.today_jobs} hint={`${d.in_progress} in progress`} />
-        <StatCard icon={IndianRupee} tone="green" label="Earnings this month" value={money(d.earnings_month)} hint={`Today ${money(d.earnings_today)}`} />
-        <StatCard icon={Wallet} tone={Number(d.wallet_balance) < 0 ? "red" : "green"} label="Wallet balance" value={money(d.wallet_balance)} hint={Number(d.wallet_balance) < 0 ? "Commission due on cash jobs" : "Pending settlement"} />
-        <StatCard icon={Star} label="Rating" value={Number(d.partner.rating).toFixed(1)} hint={`${d.partner.rating_count} reviews`} />
-        <StatCard icon={CalendarCheck} label="Completed this month" value={d.completed_month} hint={`${d.cancelled_month} cancelled`} />
+        <StatCard to="/partner/requests" icon={BellRing} tone="amber" label="Open job requests" value={d.job_requests} hint="First to accept gets the job" />
+        <StatCard to="/partner/bookings?status=pending_acceptance" icon={Clock} tone="amber" label="Pending acceptance" value={d.pending_acceptance} hint="Accept within SLA" />
+        <StatCard to="/partner/bookings?bucket=today" icon={CalendarCheck} label="Today's jobs" value={d.today_jobs} hint={`${d.in_progress} in progress`} />
+        <StatCard to="/partner/earnings" icon={IndianRupee} tone="green" label="Earnings this month" value={money(d.earnings_month)} hint={`Today ${money(d.earnings_today)}`} />
+        <StatCard to="/partner/earnings" icon={Wallet} tone={Number(d.wallet_balance) < 0 ? "red" : "green"} label="Wallet balance" value={money(d.wallet_balance)} hint={Number(d.wallet_balance) < 0 ? "Commission due on cash jobs" : "Pending settlement"} />
+        <StatCard to="/partner/reviews" icon={Star} label="Rating" value={Number(d.partner.rating).toFixed(1)} hint={`${d.partner.rating_count} reviews`} />
+        <StatCard to="/partner/bookings?status=completed" icon={CalendarCheck} label="Completed this month" value={d.completed_month} hint={`${d.cancelled_month} cancelled`} />
       </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
