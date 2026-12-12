@@ -250,6 +250,7 @@ export default function BookingDetail() {
               {b.bring_supplies && <div className="flex justify-between"><span>Supplies kit</span><span>{Number(b.supplies_charge) > 0 ? money(b.supplies_charge) : "Included"}</span></div>}
               {Number(b.discount) > 0 && <div className="flex justify-between text-emerald-700"><span>Discount {b.coupon_code}</span><span>-{money(b.discount)}</span></div>}
               <div className="flex justify-between text-slate-500"><span>Convenience fee + tax</span><span>{money(Number(b.convenience_fee) + Number(b.tax))}</span></div>
+              {Number(b.previous_dues) > 0 && <div className="flex justify-between text-amber-700"><span>Earlier cancellation fee</span><span>{money(b.previous_dues)}</span></div>}
               <div className="flex justify-between border-t pt-2 text-base font-bold"><span>Total</span><span>{money(b.total)}</span></div>
               <p className="text-xs text-slate-500">Payment: {titleCase(b.payment_mode)} · {titleCase(b.payment_status)}{b.cash_collected ? " · cash collected" : ""}</p>
             </div>
@@ -278,11 +279,15 @@ export default function BookingDetail() {
             <h3 className="mb-2 font-semibold">Professional</h3>
             {b.coworkers.length ? b.coworkers.map((c) => <p key={c.id}>{c.name} {c.phone && `· ${c.phone}`}</p>) : <p className="text-slate-500">Not assigned yet</p>}
           </div>
-          {s === "cancelled" && (
+          {["cancelled", "no_show"].includes(s) && (
             <div className="card text-sm">
-              <h3 className="mb-1 font-semibold">Cancellation</h3>
-              <p>By {b.cancelled_by}: {b.cancel_reason}</p>
+              <h3 className="mb-1 font-semibold">{s === "no_show" ? "Customer no-show" : "Cancellation"}</h3>
+              {s === "cancelled" && <p>By {b.cancelled_by}: {b.cancel_reason}</p>}
               {Number(b.cancellation_fee) > 0 && <p>Fee: {money(b.cancellation_fee)}</p>}
+              {Number(b.fee_refunded) > 0 && <p className="text-emerald-700">Waived: {money(b.fee_refunded)} (the slot got another job)</p>}
+              {role !== "customer" && Number(b.compensation_amount) > 0 && (
+                <p className="mt-1 text-emerald-700">Compensation {money(b.compensation_amount)} credited to the partner wallet{role === "partner" ? ` — pass it to ${b.coworkers[0]?.name || "the professional"}` : " for you"}.</p>
+              )}
             </div>
           )}
         </div>
