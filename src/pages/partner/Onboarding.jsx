@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import toast from "react-hot-toast";
 import { api, errorCode, errorMessage, listOf, toFormData } from "../../api/client";
-import { Badge, DataTable, Field, PageHeader, PageLoader, Tabs } from "../../components/ui";
+import { Badge, DataTable, Field, Modal, PageHeader, PageLoader, Tabs } from "../../components/ui";
 import { useLocation2 } from "../../context/LocationContext";
 import { titleCase } from "../../lib/format";
 
@@ -54,6 +54,8 @@ function ServicesTab() {
   const qc = useQueryClient();
   const all = useQuery({ queryKey: ["services", "all"], queryFn: () => api.get("/services/?page_size=200").then((r) => listOf(r.data)) });
   const mine = useQuery({ queryKey: ["partner-services"], queryFn: () => api.get("/partner/services/").then((r) => r.data) });
+  const sub = useQuery({ queryKey: ["sub-current"], queryFn: () => api.get("/partner/subscriptions/current/").then((r) => r.data).catch(() => null) });
+  const limit = sub.data?.plan_detail?.max_services;
   const toggle = useMutation({
     mutationFn: ({ svc, row }) => (row ? api.patch(`/partner/services/${row.id}/`, { is_active: !row.is_active }) : api.post("/partner/services/", { service: svc })),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["partner-services"] }),
@@ -62,7 +64,12 @@ function ServicesTab() {
   if (all.isLoading || mine.isLoading) return <PageLoader />;
   return (
     <div className="card">
-      <p className="mb-4 text-sm text-slate-500">Select the services you provide. Then add prices in Rate card and coworkers with these skills in Team.</p>
+      <p className="mb-2 text-sm text-slate-500">Select the services you provide. Then add your prices and visit charge in Rate card, and coworkers with these skills in Team.</p>
+      <p className="mb-4 text-sm">
+        {limit
+          ? <>Your <b>{sub.data.plan_detail.name}</b> plan allows <b>{limit}</b> service{limit > 1 ? "s" : ""} · selected <b>{mine.data.filter((m) => m.is_active).length}</b>. Upgrade the plan to add more.</>
+          : sub.data ? "Your plan has no service limit." : "Choose a plan in Subscription — it decides how many services you can offer."}
+      </p>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {all.data.map((s) => {
           const row = mine.data.find((m) => m.service === s.id);
@@ -79,8 +86,39 @@ function ServicesTab() {
   );
 }
 
+/** Partner 4: replace a rejected (or pending) document; it goes back to verification with the remark kept. */
+export function EditDocModal({ doc, url, queryKey, onClose }) {
+  const qc = useQueryClient();
+  const { register, handleSubmit } = useForm({ defaultValues: { expiry_date: doc.expiry_date || "" } });
+  const save = useMutation({
+    mutationFn: (v) => api.patch(`${url}${doc.id}/`, toFormData({ ...v, file: v.file?.length ? v.file : undefined })),
+    onSuccess: () => { toast.success("Document updated and sent for verification"); qc.invalidateQueries({ queryKey }); onClose(); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Modal open onClose={onClose} title={`Update ${titleCase(doc.doc_type)}`}>
+      {doc.reason && <p className="mb-3 rounded bg-red-50 p-2 text-sm text-red-700">Remark: {doc.reason}</p>}
+      <form onSubmit={handleSubmit((v) => save.mutate(v))} className="space-y-3">
+        <Field label="Number (stored masked)"><input className="input" {...register("number")} placeholder={doc.number_masked || ""} /></Field>
+        <Field label="Expiry (if any)"><input type="date" className="input" {...register("expiry_date")} /></Field>
+        <Field label="New file (PDF/JPG, max 5MB) *"><input type="file" accept=".pdf,image/*" className="input" {...register("file", { required: true })} /></Field>
+        <button className="btn-primary w-full" disabled={save.isPending}>Save & resubmit</button>
+      </form>
+    </Modal>
+  );
+}
+
+export const docColumns = (onEdit) => [
+  { key: "doc_type", label: "Type", render: (d) => titleCase(d.doc_type) }, { key: "number_masked", label: "Number" },
+  { key: "expiry_date", label: "Expiry" }, { key: "status", label: "Status", render: (d) => <Badge status={d.status} /> },
+  { key: "reason", label: "Remark", render: (d) => d.reason ? <span className={d.status === "rejected" ? "text-red-700" : "text-slate-600"}>{d.reason}</span> : "-" },
+  { key: "file", label: "File", render: (d) => <a href={d.file} target="_blank" rel="noreferrer" className="text-brand-600">View</a> },
+  { key: "edit", label: "", render: (d) => d.status !== "verified" && <button type="button" className={d.status === "rejected" ? "btn-primary btn-sm" : "btn-secondary btn-sm"} onClick={() => onEdit(d)}>Edit</button> },
+];
+
 function DocumentsTab() {
   const qc = useQueryClient();
+  const [editing, setEditing] = useState(null);
   const docs = useQuery({ queryKey: ["partner-docs"], queryFn: () => api.get("/partner/documents/").then((r) => r.data) });
   const { register, handleSubmit, reset } = useForm({ defaultValues: { doc_type: "pan" } });
   const up = useMutation({
@@ -97,11 +135,8 @@ function DocumentsTab() {
         <Field label="File (PDF/JPG, max 5MB) *"><input type="file" accept=".pdf,image/*" className="input" {...register("file", { required: true })} /></Field>
         <div className="sm:col-span-4"><button className="btn-primary" disabled={up.isPending}>Upload</button></div>
       </form>
-      <DataTable rows={docs.data || []} columns={[
-        { key: "doc_type", label: "Type", render: (d) => titleCase(d.doc_type) }, { key: "number_masked", label: "Number" },
-        { key: "expiry_date", label: "Expiry" }, { key: "status", label: "Status", render: (d) => <Badge status={d.status} /> },
-        { key: "reason", label: "Remark" }, { key: "file", label: "File", render: (d) => <a href={d.file} target="_blank" rel="noreferrer" className="text-brand-600">View</a> },
-      ]} />
+      <DataTable rows={docs.data || []} columns={docColumns(setEditing)} />
+      {editing && <EditDocModal doc={editing} url="/partner/documents/" queryKey={["partner-docs"]} onClose={() => setEditing(null)} />}
     </div>
   );
 }

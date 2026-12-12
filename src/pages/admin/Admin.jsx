@@ -19,12 +19,49 @@ function useAction(keys) {
   });
 }
 
+/** Admin 3: show every field of a record with readable labels (ids, files and nested data left out). */
+function FieldGrid({ data, skip = [] }) {
+  const hide = new Set(["id", "documents", "bank_account", "services_detail", "team", "subscription", "logo", "photo", "skills", "skill_ids", "skill_names", ...skip]);
+  const fmt = (k, v) => {
+    if (v === null || v === undefined || v === "") return "-";
+    if (typeof v === "boolean") return v ? "Yes" : "No";
+    if (Array.isArray(v)) return v.join(", ") || "-";
+    if (typeof v === "object") return JSON.stringify(v);
+    if (/(_at|_date|date_of_birth|holiday_until)$/.test(k)) return k.endsWith("_at") ? dateTime(v) : dateOnly(v);
+    return String(v);
+  };
+  return (
+    <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+      {Object.entries(data).filter(([k, v]) => !hide.has(k) && (v === null || typeof v !== "object" || Array.isArray(v))).map(([k, v]) => (
+        <div key={k} className="border-b border-slate-100 pb-1">
+          <p className="text-[11px] uppercase tracking-wide text-slate-400">{titleCase(k)}</p>
+          <p className="break-words text-sm">{fmt(k, v)}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function DocsTable({ docs }) {
+  if (!docs?.length) return <p className="text-sm text-slate-500">No documents uploaded.</p>;
+  return (
+    <DataTable rows={docs} columns={[
+      { key: "doc_type", label: "Document", render: (d) => titleCase(d.doc_type) }, { key: "number_masked", label: "Number" },
+      { key: "expiry_date", label: "Expiry", render: (d) => d.expiry_date ? dateOnly(d.expiry_date) : "-" },
+      { key: "status", label: "Status", render: (d) => <Badge status={d.status} /> }, { key: "reason", label: "Remark", render: (d) => d.reason || "-" },
+      { key: "file", label: "File", render: (d) => d.file ? <a href={d.file} target="_blank" rel="noreferrer" className="text-brand-600">Open</a> : "-" },
+    ]} />
+  );
+}
+
 export function Partners() {
   const [q, setQ] = useState("");
   const { data, isLoading } = useQuery({ queryKey: ["admin-partners", q], queryFn: () => api.get(`/admin/partners/?page_size=100&search=${q}`).then((r) => listOf(r.data)) });
   const [view, setView] = useState(null);
   const act = useAction(["admin-partners"]);
   const live = useQuery({ queryKey: ["go-live", view?.id], queryFn: () => api.get(`/admin/partners/${view.id}/go-live/`).then((r) => r.data), enabled: !!view });
+  const full = useQuery({ queryKey: ["admin-partner", view?.id], queryFn: () => api.get(`/admin/partners/${view.id}/`).then((r) => r.data), enabled: !!view });
+  const [ptab, setPtab] = useState("details");
   return (
     <div>
       <PageHeader title="Area partners" actions={<input className="input w-60" placeholder="Search name / phone / city" onKeyDown={(e) => e.key === "Enter" && setQ(e.target.value)} />} />
@@ -37,12 +74,38 @@ export function Partners() {
         { key: "account_status", label: "Account", render: (p) => <Badge status={p.account_status} /> },
       ]} />}
       {view && (
-        <Modal open onClose={() => setView(null)} title={view.display_name} wide>
+        <Modal open onClose={() => { setView(null); setPtab("details"); }} title={view.display_name} wide>
           <div className="space-y-3 text-sm">
-            <p>{view.legal_name} · {titleCase(view.entity_type)} · {view.address_line}, {view.city} {view.pincode}</p>
-            <p>Radius {view.service_radius_km} km · Jobs {view.jobs_completed} · Joined {dateOnly(view.created_at)}</p>
-            <h4 className="font-semibold">Go-live checklist</h4>
-            {live.data?.checks.map((c) => <p key={c.label} className="flex items-center gap-2">{c.ok ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <XCircle className="h-4 w-4 text-red-500" />}{c.label}</p>)}
+            <Tabs tabs={["details", "documents", "services", "team", "go-live"]} value={ptab} onChange={setPtab} />
+            {!full.data ? <PageLoader /> : (
+              <>
+                {ptab === "details" && (
+                  <>
+                    <FieldGrid data={full.data} />
+                    <h4 className="pt-2 font-semibold">Subscription</h4>
+                    <p>{full.data.subscription ? `${full.data.subscription.plan} · ${full.data.subscription.status} · till ${dateOnly(full.data.subscription.end_date)}` : "No active plan"}</p>
+                    <h4 className="pt-2 font-semibold">Bank account</h4>
+                    {full.data.bank_account ? <FieldGrid data={full.data.bank_account} /> : <p className="text-slate-500">Not added</p>}
+                  </>
+                )}
+                {ptab === "documents" && <DocsTable docs={full.data.documents} />}
+                {ptab === "services" && (
+                  <DataTable rows={full.data.services_detail} empty="No services" columns={[
+                    { key: "service", label: "Service" }, { key: "visit_charge", label: "Visit charge", render: (r) => money(r.visit_charge) },
+                    { key: "rate_items", label: "Priced items" }, { key: "is_active", label: "Active", render: (r) => <Badge status={r.is_active ? "active" : "inactive"} /> },
+                  ]} />
+                )}
+                {ptab === "team" && (
+                  <DataTable rows={full.data.team} empty="No coworkers" columns={[
+                    { key: "name", label: "Name", render: (c) => <div><p className="font-medium">{c.name}</p><p className="text-xs text-slate-500">{c.phone}</p></div> },
+                    { key: "skills", label: "Skills", render: (c) => c.skills.join(", ") },
+                    { key: "verification_status", label: "Verification", render: (c) => <Badge status={c.verification_status} /> },
+                    { key: "status", label: "Status", render: (c) => <Badge status={c.status} /> },
+                  ]} />
+                )}
+                {ptab === "go-live" && live.data?.checks.map((c) => <p key={c.label} className="flex items-center gap-2">{c.ok ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <XCircle className="h-4 w-4 text-red-500" />}{c.label}</p>)}
+              </>
+            )}
             <div className="flex gap-2 pt-2">
               {view.account_status === "active"
                 ? <button className="btn-danger" onClick={() => { const r = prompt("Reason for suspension"); r && act.mutate({ url: `/admin/partners/${view.id}/suspend/`, body: { reason: r } }); setView(null); }}>Suspend</button>
@@ -57,20 +120,31 @@ export function Partners() {
 
 export function Coworkers() {
   const { data, isLoading } = useList("admin-coworkers", "/admin/coworkers/?page_size=200");
+  const [view, setView] = useState(null);
   const act = useAction(["admin-coworkers"]);
   const doAct = (c, a) => { const r = prompt(`Reason to ${a} ${c.name}`); if (r) act.mutate({ url: `/admin/coworkers/${c.id}/${a}/`, body: { reason: r } }); };
   return (
     <div>
       <PageHeader title="Coworker directory" subtitle="All field professionals across partners" />
-      {isLoading ? <PageLoader /> : <DataTable rows={data} columns={[
+      {isLoading ? <PageLoader /> : <DataTable rows={data} onRowClick={setView} columns={[
         { key: "name", label: "Name", render: (c) => <div><p className="font-medium">{c.name}</p><p className="text-xs text-slate-500">{c.phone}</p></div> },
         { key: "partner_name", label: "Partner" }, { key: "skill_names", label: "Skills", render: (c) => c.skill_names.join(", ") },
         { key: "verification_status", label: "Verification", render: (c) => <Badge status={c.verification_status} /> },
         { key: "status", label: "Status", render: (c) => <Badge status={c.status} /> },
         { key: "a", label: "", render: (c) => c.status !== "blacklisted" && (
-          <div className="flex gap-1"><button className="btn-secondary btn-sm" onClick={() => doAct(c, "suspend")}>Suspend</button><button className="btn-danger btn-sm" onClick={() => doAct(c, "blacklist")}>Blacklist</button></div>
+          <div className="flex gap-1" onClick={(e) => e.stopPropagation()}><button className="btn-secondary btn-sm" onClick={() => doAct(c, "suspend")}>Suspend</button><button className="btn-danger btn-sm" onClick={() => doAct(c, "blacklist")}>Blacklist</button></div>
         ) },
       ]} />}
+      {view && (
+        <Modal open onClose={() => setView(null)} title={`${view.name} · ${view.partner_name}`} wide>
+          <div className="space-y-4 text-sm">
+            <p><b>Skills:</b> {view.skill_names.join(", ") || "-"}</p>
+            <FieldGrid data={view} />
+            <h4 className="font-semibold">Documents</h4>
+            <DocsTable docs={view.documents} />
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -99,7 +173,7 @@ export function Catalogue() {
           { name: "icon", label: "Icon", type: "select", options: ICONS.map((i) => ({ value: i, label: i })) },
           { name: "synonyms", label: "Search synonyms (comma separated)" }, { name: "radius_km", label: "Radius (km)", type: "number" },
           { name: "min_coworkers", label: "Min approved coworkers to go live", type: "number" }, { name: "warranty_days", label: "Warranty days", type: "number" },
-          { name: "visit_charge", label: "Visit charge (₹)", type: "number" }, { name: "commission_override", label: "Commission override %", type: "number", hint: "Empty = plan commission" },
+          { name: "commission_override", label: "Commission override %", type: "number", hint: "Empty = plan commission" },
           { name: "is_active", label: "Active", type: "checkbox" }, { name: "gender_preference_allowed", label: "Gender preference allowed", type: "checkbox" },
           { name: "description", label: "Description", type: "textarea" },
           { name: "questions", label: "Customer questions (JSON)", type: "json", hint: '[{"key":"ac_type","label":"AC type","options":["Split","Window"]}]' },
@@ -109,14 +183,13 @@ export function Catalogue() {
         ]}
         toForm={(v) => ({ ...v, booking_types: v.booking_types || [] })}
         fromForm={(p) => ({ ...p, booking_types: (p.booking_types || []).map(String) })}
-        defaults={{ is_active: true, radius_km: 5, min_coworkers: 1, warranty_days: 7, visit_charge: 0, booking_types: ["scheduled"], supplies_mode: "none", supplies_charge: 0, supplies_list: [] }} />}
-      {tab === "items" && <CrudPage title="Service items & price guard-rails" endpoint="/service-items/"
-        columns={[{ key: "name", label: "Item" }, { key: "service", label: "Service", render: (r) => svcOpts.find((s) => s.value === r.service)?.label }, { key: "default_price", label: "Default", render: (r) => money(r.default_price) }, { key: "range", label: "Allowed range", render: (r) => `${money(r.price_floor)} – ${money(r.price_ceiling)}` }, { key: "unit_label", label: "Unit" }]}
+        defaults={{ is_active: true, radius_km: 5, min_coworkers: 1, warranty_days: 7, booking_types: ["scheduled"], supplies_mode: "none", supplies_charge: 0, supplies_list: [] }} />}
+      {tab === "items" && <CrudPage title="Service items (partners set their own prices)" endpoint="/service-items/"
+        columns={[{ key: "name", label: "Item" }, { key: "service", label: "Service", render: (r) => svcOpts.find((s) => s.value === r.service)?.label }, { key: "pricing_model", label: "Pricing" }, { key: "unit_label", label: "Unit" }, { key: "duration_minutes", label: "Duration (min)" }]}
         fields={[
           { name: "service", label: "Service", type: "select", options: svcOpts, required: true }, { name: "name", label: "Item name", required: true },
           { name: "pricing_model", label: "Pricing model", type: "select", options: ["fixed", "visit", "hourly", "shift", "unit", "package", "monthly", "quote"].map((v) => ({ value: v, label: v })) },
-          { name: "unit_label", label: "Unit (job/hour/shift/sq.ft)" }, { name: "default_price", label: "Default price", type: "number", required: true },
-          { name: "price_floor", label: "Min price", type: "number" }, { name: "price_ceiling", label: "Max price", type: "number" },
+          { name: "unit_label", label: "Unit (job/hour/shift/sq.ft)" },
           { name: "duration_minutes", label: "Duration (min)", type: "number" }, { name: "min_qty", label: "Min qty", type: "number" },
           { name: "is_active", label: "Active", type: "checkbox" }, { name: "description", label: "Description", type: "textarea" },
         ]}

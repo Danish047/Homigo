@@ -1,13 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
 import { Bell, Home, LogOut, MapPin, Menu, User, X } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { SocialRail, SocialRow } from "../marketing/Social";
 import toast from "react-hot-toast";
-import { api } from "../../api/client";
 import { homePathFor, useAuth } from "../../context/AuthContext";
 import { CITIES, useLocation2 } from "../../context/LocationContext";
 import { Modal } from "../ui";
+import useNotificationPopup from "../../hooks/useNotificationPopup";
 
 export function Logo({ dark }) {
   return (
@@ -62,7 +61,8 @@ export function LocationPicker() {
 }
 
 function UnreadBell() {
-  const { data } = useQuery({ queryKey: ["unread"], queryFn: () => api.get("/notifications/unread-count/").then((r) => r.data), refetchInterval: 30000 });
+  const count = useNotificationPopup(true);
+  const data = { count };
   return (
     <Link to="/notifications" className="relative rounded-lg p-2 hover:bg-slate-100" aria-label="Notifications">
       <Bell className="h-5 w-5" />

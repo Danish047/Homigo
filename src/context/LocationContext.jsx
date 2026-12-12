@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 
 const KEY = "hs_location";
 export const CITIES = [
@@ -13,12 +13,26 @@ export const CITIES = [
   { name: "Bhopal", lat: 23.2599, lng: 77.4126 },
 ];
 
-function load() {
+function stored() {
   try {
-    return JSON.parse(localStorage.getItem(KEY)) || CITIES[0];
+    return JSON.parse(localStorage.getItem(KEY));
   } catch {
-    return CITIES[0];
+    return null;
   }
+}
+
+function load() {
+  return stored() || CITIES[0];
+}
+
+/** Name the GPS point after the nearest listed city (within ~60 km), else "Current location". */
+function nameFor(lat, lng) {
+  let best = null;
+  for (const c of CITIES) {
+    const d = Math.hypot(c.lat - lat, (c.lng - lng) * Math.cos((lat * Math.PI) / 180)) * 111;
+    if (!best || d < best.d) best = { name: c.name, d };
+  }
+  return best && best.d < 60 ? `Near ${best.name}` : "Current location";
 }
 
 const LocationContext = createContext(null);
@@ -38,7 +52,9 @@ export function LocationProvider({ children }) {
       if (!navigator.geolocation) return reject(new Error("Location not supported"));
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          const loc = { name: "Current location", lat: +pos.coords.latitude.toFixed(6), lng: +pos.coords.longitude.toFixed(6) };
+          const lat = +pos.coords.latitude.toFixed(6);
+          const lng = +pos.coords.longitude.toFixed(6);
+          const loc = { name: nameFor(lat, lng), lat, lng, auto: true };
           setLocation(loc);
           resolve(loc);
         },
@@ -46,6 +62,13 @@ export function LocationProvider({ children }) {
         { timeout: 10000 }
       );
     });
+  // Known issue 1: pick the location automatically on the first visit (GPS if the browser allows it).
+  useEffect(() => {
+    if (stored()) return;
+    detect().catch(() => {
+      /* permission denied / unsupported: keep the default city, the user can change it */
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return <LocationContext.Provider value={{ location, setLocation, detect }}>{children}</LocationContext.Provider>;
 }
 

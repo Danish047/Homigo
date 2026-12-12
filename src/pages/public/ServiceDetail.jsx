@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { BadgeCheck, Briefcase, MapPin, Minus, Plus, ShieldCheck, Star, Users, Zap } from "lucide-react";
+import { BadgeCheck, Briefcase, MapPin, Minus, Plus, ShieldCheck, Star, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -27,6 +27,7 @@ function PartnerCard({ p, selected, onSelect }) {
         <span className="flex items-center gap-1"><MapPin className="h-3 w-3" /> {p.distance_km} km away</span>
         <span className="flex items-center gap-1"><Users className="h-3 w-3" /> {p.verified_coworkers} verified pros</span>
         <span>{p.jobs_completed} jobs done</span>
+        {Number(p.visit_charge) > 0 && <span className="font-medium text-slate-700">Visit charge {money(p.visit_charge)} (adjusted in bill)</span>}
       </div>
     </button>
   );
@@ -43,7 +44,7 @@ export default function ServiceDetail() {
   const [addrOpen, setAddrOpen] = useState(false);
   const [partnerId, setPartnerId] = useState(null);
   // "nearest" = send to the nearest verified pros, first to accept gets it (gap P1); "choose" = pick a provider
-  const [mode, setMode] = useState("nearest");
+  const [visitOnly, setVisitOnly] = useState(false);
   const [qty, setQty] = useState({});
   const [day, setDay] = useState(todayISO());
   const [slot, setSlot] = useState(null);
@@ -72,19 +73,21 @@ export default function ServiceDetail() {
   const options = useMemo(() => (avail.data?.available ? [avail.data.partner, ...avail.data.alternatives] : []), [avail.data]);
   const partner = options.find((p) => p.id === partnerId) || options[0];
   const available = !!avail.data?.available;
-  const chosen = mode === "choose" ? partner : null;
-  // Items to pick from: the chosen provider's rate card, or platform prices for "nearest available"
-  const rows = chosen
-    ? chosen.rate_card
-    : (service.data?.items || []).map((i) => ({ id: i.id, service_item: i.id, item_name: i.name, price: i.default_price, unit_label: i.unit_label }));
+  // Prices come only from the chosen provider's own rate card (the nearest provider is chosen by default).
+  const chosen = partner || null;
+  const rows = chosen?.rate_card || [];
+  const visitCharge = Number(chosen?.visit_charge || 0);
 
   useEffect(() => {
     setPartnerId(options[0]?.id || null);
     setQty({});
     setSlot(null);
-  }, [options, mode]);
+    setVisitOnly(false);
+  }, [options]);
 
-  const items = Object.entries(qty).filter(([, q]) => q > 0).map(([sid, q]) => ({ service_item: Number(sid), quantity: q }));
+  const items = visitOnly ? [] : Object.entries(qty).filter(([, q]) => q > 0).map(([sid, q]) => ({ service_item: Number(sid), quantity: q }));
+  const ready = items.length > 0 || (visitOnly && visitCharge > 0);
+  const notesOk = notes.trim().length >= 20;
   const duration = Math.max(
     items.reduce((sum, it) => sum + (service.data?.items.find((i) => i.id === it.service_item)?.duration_minutes || 60) * it.quantity, 0),
     60
@@ -95,13 +98,22 @@ export default function ServiceDetail() {
     queryFn: () =>
       api.get(`/slots/?service_id=${id}&date=${day}&duration=${duration}&` + (chosen ? `partner_id=${chosen.id}` : `lat=${point.lat}&lng=${point.lng}`))
         .then((r) => r.data.slots),
-    enabled: available,
+    enabled: available && !!chosen,
   });
+  const openSlots = (slots.data || []).filter((sl) => sl.reason !== "past"); // past = less than 1 hour from now
+
+  // Customer 1: late in the day today has no bookable slot left, so jump to the next day
+  useEffect(() => {
+    if (slots.data && day === todayISO() && !slots.data.some((sl) => sl.available)) {
+      setDay(todayISO(1));
+      setSlot(null);
+    }
+  }, [slots.data, day]);
 
   const preview = useQuery({
     queryKey: ["preview", chosen?.id, JSON.stringify(items), appliedCoupon, bringKit],
     queryFn: () => api.post("/bookings/price-preview/", { service_id: Number(id), partner_id: chosen?.id ?? null, items, coupon_code: appliedCoupon, bring_supplies: bringKit }).then((r) => r.data),
-    enabled: available && items.length > 0,
+    enabled: available && !!chosen && ready,
     retry: false,
   });
 
@@ -115,7 +127,7 @@ export default function ServiceDetail() {
   const book = useMutation({
     mutationFn: () =>
       api.post("/bookings/", {
-        service_id: Number(id), ...(chosen ? { partner_id: chosen.id } : {}), address_id: addressId, items, scheduled_start: slot,
+        service_id: Number(id), partner_id: chosen?.id, address_id: addressId, items, scheduled_start: slot,
         payment_mode: paymentMode, coupon_code: appliedCoupon, notes, answers, bring_supplies: bringKit,
         booking_type: service.data.booking_types?.[0] === "instant" ? "scheduled" : service.data.booking_types?.[0] || "scheduled",
       }).then((r) => r.data),
@@ -145,7 +157,6 @@ export default function ServiceDetail() {
             <p className="mt-2 text-slate-600">{s.description}</p>
             <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
               <span className="flex items-center gap-1"><ShieldCheck className="h-4 w-4 text-emerald-600" /> {s.warranty_days}-day service warranty</span>
-              {Number(s.visit_charge) > 0 && <span>Visit charge {money(s.visit_charge)}</span>}
             </div>
           </div>
 
@@ -169,17 +180,8 @@ export default function ServiceDetail() {
               <Empty title="Not available in your area yet" text="We are adding partners in new areas every week. Try another location." />
             ) : (
               <div className="space-y-3">
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <button onClick={() => setMode("nearest")} className={`rounded-xl border p-4 text-left ${mode === "nearest" ? "border-brand-600 bg-brand-50 ring-2 ring-brand-100" : "border-slate-200 bg-white"}`}>
-                    <p className="flex items-center gap-2 font-semibold"><Zap className="h-4 w-4 text-accent-500" /> Nearest available pro</p>
-                    <p className="mt-1 text-xs text-slate-500">We send your request to the {options.length > 1 ? "nearest verified pros" : "nearest verified pro"}. The first to accept gets the job. Standard price.</p>
-                  </button>
-                  <button onClick={() => setMode("choose")} className={`rounded-xl border p-4 text-left ${mode === "choose" ? "border-brand-600 bg-brand-50 ring-2 ring-brand-100" : "border-slate-200 bg-white"}`}>
-                    <p className="flex items-center gap-2 font-semibold"><Users className="h-4 w-4 text-brand-600" /> Choose a provider</p>
-                    <p className="mt-1 text-xs text-slate-500">Compare {options.length} nearby {options.length === 1 ? "provider" : "providers"} by distance, rating and price.</p>
-                  </button>
-                </div>
-                {mode === "choose" && options.map((p) => <PartnerCard key={p.id} p={p} selected={p.id === partner?.id} onSelect={() => { setPartnerId(p.id); setQty({}); setSlot(null); }} />)}
+                <p className="text-xs text-slate-500">Each provider sets their own prices. The nearest one is selected — compare {options.length} nearby {options.length === 1 ? "provider" : "providers"} by distance, rating and price.</p>
+                {options.map((p) => <PartnerCard key={p.id} p={p} selected={p.id === partner?.id} onSelect={() => { setPartnerId(p.id); setQty({}); setSlot(null); setVisitOnly(false); }} />)}
               </div>
             )}
           </div>
@@ -187,7 +189,15 @@ export default function ServiceDetail() {
           {available && (
             <div className="card">
               <h2 className="mb-3 font-semibold">3. Select items</h2>
-              <div className="divide-y">
+              {visitCharge > 0 && (
+                <label className={`mb-3 flex items-start gap-2 rounded-lg border p-3 text-sm ${visitOnly ? "border-brand-600 bg-brand-50" : "border-slate-200"}`}>
+                  <input type="checkbox" className="mt-1" checked={visitOnly} onChange={(e) => { setVisitOnly(e.target.checked); setSlot(null); }} />
+                  <span><b>Not sure what is needed? Book a visit — {money(visitCharge)}</b><br />
+                    <span className="text-slate-500">The professional checks the problem and prices the work from this provider's rate card. You approve it in the app before work starts. The visit charge is adjusted in the final bill; if you get no work done you pay only the visit charge.</span></span>
+                </label>
+              )}
+              {!rows.length && <p className="py-3 text-sm text-slate-500">This provider has not added prices for this service yet.</p>}
+              <div className={`divide-y ${visitOnly ? "pointer-events-none opacity-40" : ""}`}>
                 {rows.map((r) => (
                   <div key={r.id} className="flex items-center justify-between gap-3 py-3">
                     <div>
@@ -237,7 +247,7 @@ export default function ServiceDetail() {
             </div>
           )}
 
-          {available && items.length > 0 && (
+          {available && ready && (
             <div className="card">
               <h2 className="mb-3 font-semibold">4. Pick a date & time</h2>
               <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
@@ -252,16 +262,22 @@ export default function ServiceDetail() {
                 })}
               </div>
               {slots.isLoading ? <PageLoader /> : (
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                  {(slots.data || []).map((sl) => (
-                    <button key={sl.start} disabled={!sl.available} onClick={() => setSlot(sl.start)}
-                      className={`rounded-lg border px-2 py-2 text-sm ${slot === sl.start ? "border-brand-600 bg-brand-50 font-semibold text-brand-700" : "border-slate-200"} disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400`}>
-                      {timeOnly(sl.start)}
-                    </button>
-                  ))}
-                </div>
+                openSlots.length ? (
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                    {openSlots.map((sl) => (
+                      <button key={sl.start} disabled={!sl.available} onClick={() => setSlot(sl.start)} title={sl.available ? "" : "All professionals are busy at this time"}
+                        className={`rounded-lg border px-2 py-2 text-sm ${slot === sl.start ? "border-brand-600 bg-brand-50 font-semibold text-brand-700" : "border-slate-200"} disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400`}>
+                        {timeOnly(sl.start)}{!sl.available && <span className="block text-[10px]">Full</span>}
+                      </button>
+                    ))}
+                  </div>
+                ) : <p className="text-sm text-slate-500">No time left on this day (bookings open at least 1 hour ahead). Pick another day.</p>
               )}
-              <textarea className="input mt-4" rows={2} placeholder="Instructions for the professional (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
+              <label className="label mt-4">Describe the work needed *</label>
+              <textarea className={`input ${notes && !notesOk ? "border-red-400" : ""}`} rows={3} required
+                placeholder="What is the problem and what should be done? e.g. Kitchen sink pipe leaking under the basin, needs a new washer. 2nd floor, gate 3."
+                value={notes} onChange={(e) => setNotes(e.target.value)} />
+              <p className={`mt-1 text-xs ${notesOk ? "text-slate-400" : "text-red-600"}`}>{notesOk ? "Thanks — this helps the professional come prepared." : `Please write at least 20 characters (${notes.trim().length}/20).`}</p>
             </div>
           )}
         </div>
@@ -269,10 +285,13 @@ export default function ServiceDetail() {
         <div className="lg:sticky lg:top-20 lg:self-start">
           <div className="card space-y-4">
             <h2 className="font-semibold">Booking summary</h2>
-            {!items.length ? <p className="text-sm text-slate-500">Add items to see the price.</p> : preview.isLoading ? <PageLoader /> : preview.data ? (
+            {!ready ? <p className="text-sm text-slate-500">Add items{visitCharge > 0 ? " or book a visit" : ""} to see the price.</p> : preview.isLoading ? <PageLoader /> : preview.data ? (
               <div className="space-y-1 text-sm">
                 {preview.data.lines.map((l) => <div key={l.service_item} className="flex justify-between"><span>{l.name} x{l.quantity}</span><span>{money(l.total)}</span></div>)}
-                {Number(preview.data.visit_charge) > 0 && <div className="flex justify-between"><span>Visit charge</span><span>{money(preview.data.visit_charge)}</span></div>}
+                {Number(preview.data.visit_charge) > 0 && (
+                  <div className="flex justify-between"><span>Visit charge {money(preview.data.visit_charge)}{Number(preview.data.visit_charge_due) === 0 ? " (adjusted in work)" : ""}</span><span>{money(preview.data.visit_charge_due)}</span></div>
+                )}
+                {visitOnly && <p className="text-xs text-slate-500">Work found on site is added from the rate card after your approval; the visit charge is adjusted in it.</p>}
                 {preview.data.bring_supplies && <div className="flex justify-between"><span>Supplies kit</span><span>{Number(preview.data.supplies_charge) > 0 ? money(preview.data.supplies_charge) : "Included"}</span></div>}
                 {Number(preview.data.discount) > 0 && <div className="flex justify-between text-emerald-700"><span>Discount ({preview.data.coupon})</span><span>-{money(preview.data.discount)}</span></div>}
                 <div className="flex justify-between text-slate-500"><span>Convenience fee</span><span>{money(preview.data.convenience_fee)}</span></div>
@@ -283,7 +302,7 @@ export default function ServiceDetail() {
             ) : null}
             <div className="flex gap-2">
               <input className="input" placeholder="Coupon code" value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} />
-              <button className="btn-secondary" disabled={!coupon || !items.length} onClick={() => setAppliedCoupon(coupon)}>Apply</button>
+              <button className="btn-secondary" disabled={!coupon || !ready} onClick={() => setAppliedCoupon(coupon)}>Apply</button>
             </div>
             <div className="space-y-2 text-sm">
               <label className="flex items-center gap-2"><input type="radio" checked={paymentMode === "cash"} onChange={() => setPaymentMode("cash")} /> Pay after service (cash / UPI)</label>
@@ -294,8 +313,8 @@ export default function ServiceDetail() {
             ) : !isCustomer ? (
               <p className="text-sm text-amber-700">Please use a customer account to book.</p>
             ) : (
-              <button className="btn-primary w-full" disabled={!slot || !items.length || !addressId || book.isPending} onClick={() => book.mutate()}>
-                {book.isPending ? "Booking..." : !addressId ? "Add an address" : !slot ? "Select a slot" : "Confirm booking"}
+              <button className="btn-primary w-full" disabled={!slot || !ready || !addressId || !notesOk || book.isPending} onClick={() => book.mutate()}>
+                {book.isPending ? "Booking..." : !addressId ? "Add an address" : !ready ? "Select items" : !slot ? "Select a slot" : !notesOk ? "Describe the work" : "Confirm booking"}
               </button>
             )}
           </div>

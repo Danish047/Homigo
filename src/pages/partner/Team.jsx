@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { api, errorMessage, listOf, toFormData } from "../../api/client";
 import { Badge, DataTable, Field, Modal, PageHeader, PageLoader } from "../../components/ui";
 import { titleCase } from "../../lib/format";
+import { EditDocModal } from "./Onboarding";
 
 const DOCS = ["id_proof", "police_verification", "address_proof", "driving_licence", "skill_certificate", "medical_fitness", "other"];
 
@@ -45,6 +46,7 @@ function CoworkerForm({ coworker, services, onClose, onSaved }) {
 }
 
 function CoworkerDocs({ coworker, onClose, onChanged }) {
+  const [editing, setEditing] = useState(null);
   const { register, handleSubmit, reset } = useForm({ defaultValues: { doc_type: "id_proof" } });
   const up = useMutation({
     mutationFn: (v) => api.post("/partner/coworker-documents/", toFormData({ ...v, coworker: coworker.id })),
@@ -60,10 +62,17 @@ function CoworkerDocs({ coworker, onClose, onChanged }) {
     <Modal open onClose={onClose} title={`Documents – ${coworker.name}`} wide>
       <div className="mb-4 space-y-1 text-sm">
         {coworker.documents.length ? coworker.documents.map((d) => (
-          <p key={d.id} className="flex items-center justify-between rounded border p-2">
-            <span>{titleCase(d.doc_type)} {d.number_masked}</span>
-            <span className="flex items-center gap-2"><Badge status={d.status} /><a href={d.file} target="_blank" rel="noreferrer" className="text-brand-600">View</a></span>
-          </p>
+          <div key={d.id} className="rounded border p-2">
+            <p className="flex items-center justify-between">
+              <span>{titleCase(d.doc_type)} {d.number_masked}</span>
+              <span className="flex items-center gap-2">
+                <Badge status={d.status} />
+                <a href={d.file} target="_blank" rel="noreferrer" className="text-brand-600">View</a>
+                {d.status !== "verified" && <button type="button" className={d.status === "rejected" ? "btn-primary btn-sm" : "btn-secondary btn-sm"} onClick={() => setEditing(d)}>Edit</button>}
+              </span>
+            </p>
+            {d.reason && <p className={`mt-1 text-xs ${d.status === "rejected" ? "text-red-700" : "text-slate-500"}`}>Remark: {d.reason}</p>}
+          </div>
         )) : <p className="text-slate-500">No documents yet.</p>}
       </div>
       <form onSubmit={handleSubmit((v) => up.mutate(v))} className="grid gap-3 sm:grid-cols-2">
@@ -78,6 +87,7 @@ function CoworkerDocs({ coworker, onClose, onChanged }) {
           )}
         </div>
       </form>
+      {editing && <EditDocModal doc={editing} url="/partner/coworker-documents/" queryKey={["coworkers"]} onClose={() => { setEditing(null); onChanged(); }} />}
     </Modal>
   );
 }
@@ -102,7 +112,10 @@ export default function Team() {
       <DataTable rows={list.data} empty="No coworkers yet" columns={[
         { key: "name", label: "Name", render: (c) => <div><p className="font-medium">{c.name}</p><p className="text-xs text-slate-500">{c.phone}</p></div> },
         { key: "skill_names", label: "Skills", render: (c) => c.skill_names.join(", ") || "-" },
-        { key: "verification_status", label: "Verification", render: (c) => <Badge status={c.verification_status} /> },
+        { key: "verification_status", label: "Verification", render: (c) => (
+          <div><Badge status={c.verification_status} />{c.rejection_reason && <p className="mt-1 max-w-[14rem] text-xs text-red-700">{c.rejection_reason}</p>}
+            {c.documents.some((d) => d.status === "rejected") && <p className="mt-1 text-xs text-red-700">Rejected document — open Documents to edit</p>}</div>
+        ) },
         { key: "status", label: "Status", render: (c) => <Badge status={c.status} /> },
         { key: "rating_avg", label: "Rating", render: (c) => `★ ${Number(c.rating_avg).toFixed(1)} · ${c.jobs_completed} jobs` },
         { key: "a", label: "", render: (c) => (

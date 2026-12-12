@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Circle, KeyRound, MapPin, Phone, Star } from "lucide-react";
+import { CheckCircle2, Circle, Headphones, KeyRound, MapPin, Phone, Siren, Star } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -98,6 +98,21 @@ function ReviewForm({ booking, onDone }) {
   );
 }
 
+/** Customer 4: call support / SOS from any active booking (numbers come from admin settings). */
+function SupportBar({ bookingNo }) {
+  const { data } = useQuery({ queryKey: ["support-contact"], queryFn: () => api.get("/public/support/").then((r) => r.data), staleTime: 600000 });
+  if (!data) return null;
+  return (
+    <div className="card flex flex-wrap items-center justify-between gap-3 text-sm">
+      <p className="text-slate-600">Need help with {bookingNo}? Call from your registered mobile number.</p>
+      <div className="flex gap-2">
+        {data.support_phone && <a href={`tel:${data.support_phone}`} className="btn-secondary btn-sm"><Headphones className="h-4 w-4" /> Call support</a>}
+        <a href={`tel:${data.emergency_phone || "112"}`} className="btn-danger btn-sm"><Siren className="h-4 w-4" /> SOS {data.emergency_phone || "112"}</a>
+      </div>
+    </div>
+  );
+}
+
 export default function BookingDetail() {
   const { id } = useParams();
   const { user } = useAuth();
@@ -150,6 +165,16 @@ export default function BookingDetail() {
         </div>
         <Badge status={s}>{b.status_label}</Badge>
       </div>
+
+      {b.no_pro_available && (
+        <div className="card border-amber-200 bg-amber-50 text-sm">
+          <p className="font-semibold text-amber-900">No professional is available right now</p>
+          <p className="text-amber-800">All nearby professionals are busy at the moment. Please try again in some time{Number(b.amount_paid) > 0 ? " — your payment is refunded in full" : ""}.</p>
+          {role === "customer" && <Link to={`/services/${b.service}`} className="btn-primary btn-sm mt-3 inline-flex">Try again</Link>}
+        </div>
+      )}
+
+      {["coworker", "customer"].includes(role) && ["confirmed", "assigned", "on_the_way", "arrived", "in_progress", "completion_requested"].includes(s) && <SupportBar bookingNo={b.booking_no} />}
 
       {s === "searching" && b.searching && (
         <div className="card flex items-center gap-3 border-amber-200 bg-amber-50">
@@ -211,7 +236,8 @@ export default function BookingDetail() {
           </>
         )}
         {role === "partner" && ["confirmed", "assigned"].includes(s) && <button className="btn-primary" onClick={() => setModal("assign")}>{s === "assigned" ? "Reassign" : "Assign professional"}</button>}
-        {field && s === "assigned" && <button className="btn-primary" onClick={() => run("on-the-way")}>Start travel (On the way)</button>}
+        {role === "coworker" && s === "assigned" && <button className="btn-primary" onClick={() => run("on-the-way")}>Start travel (On the way)</button>}
+        {role === "partner" && s === "assigned" && <p className="self-center text-sm text-slate-500">Waiting for {b.coworkers[0]?.name || "the professional"} to start travel</p>}
         {field && s === "on_the_way" && <button className="btn-primary" onClick={() => run("arrived")}>Mark arrived</button>}
         {field && s === "arrived" && (
           <>
@@ -246,7 +272,9 @@ export default function BookingDetail() {
                   <span>{money(i.total)}</span>
                 </div>
               ))}
-              {Number(b.visit_charge) > 0 && <div className="flex justify-between"><span>Visit charge</span><span>{money(b.visit_charge)}</span></div>}
+              {Number(b.visit_charge) > 0 && (
+                <div className="flex justify-between"><span>Visit charge {money(b.visit_charge)}{Number(b.visit_charge_due) === 0 ? " (adjusted in work)" : ""}</span><span>{money(b.visit_charge_due)}</span></div>
+              )}
               {b.bring_supplies && <div className="flex justify-between"><span>Supplies kit</span><span>{Number(b.supplies_charge) > 0 ? money(b.supplies_charge) : "Included"}</span></div>}
               {Number(b.discount) > 0 && <div className="flex justify-between text-emerald-700"><span>Discount {b.coupon_code}</span><span>-{money(b.discount)}</span></div>}
               <div className="flex justify-between text-slate-500"><span>Convenience fee + tax</span><span>{money(Number(b.convenience_fee) + Number(b.tax))}</span></div>
@@ -257,6 +285,18 @@ export default function BookingDetail() {
           </div>
           {role === "customer" && s === "completed" && !b.has_review && <ReviewForm booking={b} onDone={() => qc.invalidateQueries({ queryKey: key })} />}
           {role === "customer" && s === "completed" && <TipCard booking={b} onDone={() => qc.invalidateQueries({ queryKey: key })} />}
+          {b.platform_earning && (
+            <div className="card text-sm">
+              <h3 className="mb-2 font-semibold">Platform earning {b.platform_earning.final ? "" : "(estimated)"}</h3>
+              <div className="space-y-1">
+                <div className="flex justify-between"><span>Commission</span><span>{money(b.platform_earning.commission)}</span></div>
+                <div className="flex justify-between"><span>GST on commission</span><span>{money(b.platform_earning.gst_on_commission)}</span></div>
+                <div className="flex justify-between"><span>Convenience fee + tax</span><span>{money(b.platform_earning.convenience_fee)}</span></div>
+                {b.platform_earning.cancellation_share !== undefined && <div className="flex justify-between"><span>Cancellation fee share</span><span>{money(b.platform_earning.cancellation_share)}</span></div>}
+                <div className="flex justify-between border-t pt-1 font-bold"><span>Total</span><span>{money(b.platform_earning.total)}</span></div>
+              </div>
+            </div>
+          )}
           {role !== "customer" && b.tip_paid && <div className="card text-sm">Customer tipped <b>{money(b.tip_paid)}</b> — pass it 100% to {b.coworkers[0]?.name || "the professional"}.</div>}
           <div className="card">
             <h3 className="mb-3 font-semibold">Timeline</h3>
@@ -336,8 +376,15 @@ export default function BookingDetail() {
             <span>I have the full supplies kit: {b.supplies_list.join(", ")}</span>
           </label>
         )}
-        <button className="btn-primary mt-3 w-full" disabled={!input.otp || (modal === "start" && b.bring_supplies && !input.kit)}
-          onClick={() => run(modal, modal === "start" ? { otp: input.otp, kit_confirmed: !!input.kit } : { otp: input.otp })}>Verify</button>
+        {modal === "complete" && b.payment_mode === "cash" && !b.cash_collected && (
+          <label className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm">
+            <input type="checkbox" className="mt-1" checked={!!input.paid} onChange={(e) => setInput({ ...input, paid: e.target.checked })} />
+            <span>Payment taken — I collected {money(b.total)} from the customer (cash / UPI)</span>
+          </label>
+        )}
+        <button className="btn-primary mt-3 w-full"
+          disabled={!input.otp || (modal === "start" && b.bring_supplies && !input.kit) || (modal === "complete" && b.payment_mode === "cash" && !b.cash_collected && !input.paid)}
+          onClick={() => run(modal, modal === "start" ? { otp: input.otp, kit_confirmed: !!input.kit } : { otp: input.otp, payment_collected: !!input.paid })}>Verify</button>
       </Modal>
       <Modal open={modal === "addon"} onClose={() => setModal(null)} title="Add extra work / material">
         <div className="space-y-3">
