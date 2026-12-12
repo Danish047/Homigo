@@ -300,9 +300,21 @@ export default function BookingDetail() {
       </Modal>
       <Modal open={modal === "cancel"} onClose={() => setModal(null)} title="Cancel booking">
         {cancelPreview.data && <p className="mb-3 text-sm">Cancellation fee: <b>{money(cancelPreview.data.fee)}</b>{Number(b.amount_paid) > 0 && <> · Refund: <b>{money(cancelPreview.data.refund)}</b></>}</p>}
+        {Number(cancelPreview.data?.pay_now) > 0 && (
+          <p className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Pay the fee now (online or UPI QR). The booking is cancelled as soon as the payment goes through.</p>
+        )}
         <textarea className="input" rows={3} placeholder="Reason" value={input.reason || ""} onChange={(e) => setInput({ reason: e.target.value })} />
-        <button className="btn-danger mt-3 w-full" disabled={!input.reason} onClick={() => run("cancel", { reason: input.reason })}>Confirm cancellation</button>
+        {Number(cancelPreview.data?.pay_now) > 0 ? (
+          <button className="btn-danger mt-3 w-full" disabled={!input.reason} onClick={() => setModal("cancelpay")}>Pay {money(cancelPreview.data.pay_now)} &amp; cancel</button>
+        ) : (
+          <button className="btn-danger mt-3 w-full" disabled={!input.reason || cancelPreview.isLoading} onClick={() => run("cancel", { reason: input.reason })}>Confirm cancellation</button>
+        )}
       </Modal>
+      {modal === "cancelpay" && (
+        <PayModal open purpose="cancel_fee" refId={b.id} amount={cancelPreview.data?.pay_now} extra={{ reason: input.reason }}
+          title="Pay cancellation fee" onClose={() => setModal(null)}
+          onPaid={() => { qc.invalidateQueries({ queryKey: key }); toast.success("Booking cancelled"); }} />
+      )}
       <Modal open={modal === "assign"} onClose={() => setModal(null)} title="Assign professional">
         {eligible.isLoading ? <PageLoader /> : eligible.data?.length ? (
           <div className="space-y-2">
