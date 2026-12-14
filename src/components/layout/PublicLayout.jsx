@@ -1,6 +1,6 @@
 import { Bell, Home, LogOut, MapPin, Menu, User, X } from "lucide-react";
 import { useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { SocialRail, SocialRow } from "../marketing/Social";
 import toast from "react-hot-toast";
 import { homePathFor, useAuth } from "../../context/AuthContext";
@@ -75,6 +75,8 @@ export default function PublicLayout() {
   const { user, logout } = useAuth();
   const nav = useNavigate();
   const [menu, setMenu] = useState(false);
+  const { pathname } = useLocation();
+  const onLoginPage = /^\/(staff\/)?login\/?$/.test(pathname);
   const links = [
     { to: "/services", label: "Services" },
     { to: "/how-it-works", label: "How it works" },
@@ -124,7 +126,7 @@ export default function PublicLayout() {
                 </button>
               </>
             ) : (
-              <Link to="/login" className="btn-primary btn-sm">Login</Link>
+              !onLoginPage && <Link to="/login" className="btn-primary btn-sm">Login</Link>
             )}
             <button className="rounded-lg p-2 md:hidden" onClick={() => setMenu(!menu)} aria-label="Menu">
               {menu ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -177,6 +179,7 @@ export default function PublicLayout() {
             <p className="py-1">Terms & Conditions</p>
             <p className="py-1">Privacy Policy</p>
             <p className="py-1">Cancellation & Refund</p>
+            <Link to="/staff/login" className="block py-1 text-slate-500 hover:text-white">Staff login</Link>
           </div>
         </div>
         <p className="border-t border-slate-800 py-4 text-center text-xs text-slate-500">© {new Date().getFullYear()} Homigo. All rights reserved.</p>

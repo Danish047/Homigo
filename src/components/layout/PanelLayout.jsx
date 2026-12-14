@@ -40,8 +40,9 @@ export default function PanelLayout({ menu, title }) {
         <button
           className="mt-3 flex items-center gap-2 text-sm text-red-600"
           onClick={async () => {
+            const wasAdmin = user?.user_type === "admin";
             await logout();
-            nav("/login");
+            nav(wasAdmin ? "/staff/login" : "/login");
           }}
         >
           <LogOut className="h-4 w-4" /> Logout

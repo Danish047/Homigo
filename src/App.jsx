@@ -89,6 +89,7 @@ export default function App() {
         <Route path="how-it-works" element={<HowItWorks />} />
         <Route path="faq" element={<FaqPage />} />
         <Route path="login" element={<Login />} />
+        <Route path="staff/login" element={<Login staff />} />
         <Route path="bookings" element={<RequireAuth roles={["customer"]}><div className="mx-auto max-w-6xl px-4 py-8"><BookingList title="My bookings" basePath="/bookings" showPartner /></div></RequireAuth>} />
         <Route path="bookings/:id" element={<RequireAuth roles={["customer"]}><div className="mx-auto max-w-6xl px-4 py-8"><BookingDetail /></div></RequireAuth>} />
         <Route path="account" element={<RequireAuth roles={["customer"]}><Account /></RequireAuth>} />
