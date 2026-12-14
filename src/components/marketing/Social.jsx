@@ -7,13 +7,16 @@ const XLogo = ({ className }) => (
   </svg>
 );
 const ICONS = { Facebook, Instagram, Linkedin, X: XLogo, Youtube };
-const linkProps = (href) => (href && href !== "#" ? { href, target: "_blank", rel: "noopener noreferrer" } : { href: "#", onClick: (e) => e.preventDefault() });
+// Only real profile URLs are shown; entries still set to "#" in content/site.js stay hidden.
+const LIVE = SOCIAL.filter((s) => s.href && s.href !== "#");
+const linkProps = (href) => ({ href, target: "_blank", rel: "noopener noreferrer" });
 
 /** Floating vertical social bar on the left edge (desktop), like many corporate sites. */
 export function SocialRail() {
+  if (!LIVE.length) return null;
   return (
     <nav aria-label="Homigo on social media" className="fixed left-3 top-1/2 z-30 hidden -translate-y-1/2 flex-col gap-2.5 lg:flex">
-      {SOCIAL.map(({ name, href, icon }) => {
+      {LIVE.map(({ name, href, icon }) => {
         const Icon = ICONS[icon];
         return (
           <a key={name} {...linkProps(href)} aria-label={name} title={name}
@@ -28,9 +31,10 @@ export function SocialRail() {
 
 /** Horizontal row for the footer. */
 export function SocialRow() {
+  if (!LIVE.length) return null;
   return (
     <div className="mt-5 flex gap-2.5">
-      {SOCIAL.map(({ name, href, icon }) => {
+      {LIVE.map(({ name, href, icon }) => {
         const Icon = ICONS[icon];
         return (
           <a key={name} {...linkProps(href)} aria-label={name} title={name}
