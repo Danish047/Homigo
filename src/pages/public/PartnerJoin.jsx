@@ -10,6 +10,7 @@ import AppDownload from "../../components/marketing/AppDownload";
 import Testimonials from "../../components/marketing/Testimonials";
 import { Reveal } from "../../components/Reveal";
 import { money } from "../../lib/format";
+import { usePageMeta } from "../../hooks/usePublic";
 
 const GST = 0.18;
 
@@ -251,6 +252,7 @@ function SectionTitle({ eyebrow, title, subtitle }) {
 }
 
 export default function PartnerJoin() {
+  usePageMeta("Become a partner", "Grow your service business with Homigo: get nearby bookings, manage your team and see clear earnings.");
   const plans = useQuery({ queryKey: ["plans"], queryFn: () => api.get("/plans/").then((r) => r.data) });
 
   useEffect(() => {

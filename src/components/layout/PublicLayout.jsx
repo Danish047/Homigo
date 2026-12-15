@@ -163,7 +163,7 @@ export default function PublicLayout() {
             <Link to="/how-it-works" className="block py-1 hover:text-white">How it works</Link>
             <Link to="/offers" className="block py-1 hover:text-white">Offers</Link>
             <Link to="/faq" className="block py-1 hover:text-white">FAQs</Link>
-            <Link to="/support" className="block py-1 hover:text-white">Help & support</Link>
+            <Link to="/contact" className="block py-1 hover:text-white">Contact us</Link>
           </div>
           <div className="text-sm">
             <p className="mb-2 font-semibold text-white">For partners</p>
@@ -176,9 +176,9 @@ export default function PublicLayout() {
           <div className="text-sm">
             <p className="mb-2 font-semibold text-white">Company</p>
             <Link to="/about" className="block py-1 hover:text-white">About us</Link>
-            <p className="py-1">Terms & Conditions</p>
-            <p className="py-1">Privacy Policy</p>
-            <p className="py-1">Cancellation & Refund</p>
+            <Link to="/terms" className="block py-1 hover:text-white">Terms & Conditions</Link>
+            <Link to="/privacy" className="block py-1 hover:text-white">Privacy Policy</Link>
+            <Link to="/refund-policy" className="block py-1 hover:text-white">Cancellation & Refund</Link>
             <Link to="/staff/login" className="block py-1 text-slate-500 hover:text-white">Staff login</Link>
           </div>
         </div>

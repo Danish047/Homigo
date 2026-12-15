@@ -1,15 +1,114 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { BadgeCheck, Briefcase, MapPin, Minus, Plus, ShieldCheck, Star, Users } from "lucide-react";
+import { BadgeCheck, BellRing, Briefcase, Check, CheckCircle2, Clock, MapPin, Minus, Plus, ShieldCheck, Star, Users, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { api, errorMessage } from "../../api/client";
 import AddressForm from "../../components/AddressForm";
 import PayModal from "../../components/PayModal";
-import { Empty, ErrorBox, PageLoader } from "../../components/ui";
+import { Faq } from "../../components/Reveal";
+import { ErrorBox, PageLoader } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { useLocation2 } from "../../context/LocationContext";
-import { money, timeOnly, todayISO } from "../../lib/format";
+import { usePageMeta } from "../../hooks/usePublic";
+import { dateOnly, money, timeOnly, todayISO } from "../../lib/format";
+
+function durationLabel(mins) {
+  if (!mins) return null;
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return m ? `${h} hr ${m} min` : `${h} hr${h > 1 ? "s" : ""}`;
+}
+
+function Stars({ value, size = "h-4 w-4" }) {
+  return (
+    <span className="inline-flex" aria-label={`${value} out of 5`}>
+      {[1, 2, 3, 4, 5].map((i) => <Star key={i} className={`${size} ${i <= Math.round(value) ? "fill-amber-400 text-amber-400" : "text-slate-300"}`} />)}
+    </span>
+  );
+}
+
+/** Customer reviews for this service (all partners), with a 5-to-1 star breakdown. */
+function ServiceReviews({ id }) {
+  const { data } = useQuery({ queryKey: ["service-reviews", id], queryFn: () => api.get(`/services/${id}/reviews/`).then((r) => r.data) });
+  if (!data) return null;
+  return (
+    <div className="card" id="reviews">
+      <h2 className="font-semibold">Customer reviews</h2>
+      {!data.count ? (
+        <p className="mt-2 text-sm text-slate-500">No reviews yet. Reviews come only from customers who completed a booking.</p>
+      ) : (
+        <>
+          <div className="mt-3 flex flex-col gap-5 sm:flex-row sm:items-center">
+            <div className="text-center sm:w-32">
+              <p className="text-4xl font-extrabold">{data.average}</p>
+              <Stars value={data.average} />
+              <p className="mt-1 text-xs text-slate-500">{data.count} review{data.count > 1 ? "s" : ""}</p>
+            </div>
+            <div className="flex-1 space-y-1">
+              {Object.entries(data.breakdown).sort((a, b) => Number(b[0]) - Number(a[0])).map(([star, n]) => (
+                <div key={star} className="flex items-center gap-2 text-xs text-slate-500">
+                  <span className="w-3">{star}</span><Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-amber-400" style={{ width: `${(n / data.count) * 100}%` }} /></div>
+                  <span className="w-6 text-right">{n}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="mt-5 divide-y">
+            {data.reviews.map((r) => (
+              <div key={r.id} className="py-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold">{r.customer}</p>
+                  <span className="text-xs text-slate-400">{dateOnly(r.created_at)}</span>
+                </div>
+                <div className="mt-1 flex items-center gap-2"><Stars value={r.rating} size="h-3.5 w-3.5" /><span className="text-xs text-slate-500">· {r.partner}</span></div>
+                <p className="mt-2 text-sm text-slate-700">{r.comment}</p>
+                {r.tags?.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{r.tags.map((t) => <span key={t} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">{t}</span>)}</div>}
+                {r.reply && <p className="mt-2 rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600"><b>Reply from {r.partner}:</b> {r.reply}</p>}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** No live partner here yet: save a lead so the customer hears when the service starts (BRD unserved leads). */
+function NotifyMe({ serviceId, serviceName, point, area, pincode, user }) {
+  const [phone, setPhone] = useState(user?.phone || "");
+  const [done, setDone] = useState(false);
+  const m = useMutation({
+    mutationFn: () => api.post(`/services/${serviceId}/notify-me/`, {
+      phone, latitude: Number(point.lat).toFixed(6), longitude: Number(point.lng).toFixed(6), area, pincode: pincode || "",
+    }),
+    onSuccess: () => setDone(true),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  if (done) {
+    return (
+      <div className="flex items-start gap-3 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">
+        <CheckCircle2 className="h-5 w-5 shrink-0" />
+        <p>Done! We'll message +91 {phone} as soon as {serviceName} is available near {area}.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-xl border border-dashed border-slate-300 p-5">
+      <p className="flex items-center gap-2 font-semibold"><BellRing className="h-4 w-4 text-brand-600" /> Not available near {area} yet</p>
+      <p className="mt-1 text-sm text-slate-500">We're adding verified partners in new areas. Leave your number and we'll tell you when {serviceName} starts here. You can also change the location at the top.</p>
+      <form className="mt-4 flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
+        <div className="flex flex-1">
+          <span className="flex items-center rounded-l-lg border border-r-0 border-slate-300 bg-slate-50 px-3 text-sm">+91</span>
+          <input className="input rounded-l-none" type="tel" inputMode="numeric" placeholder="10-digit mobile number" value={phone}
+            onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} required pattern="[6-9][0-9]{9}" title="10-digit mobile number" />
+        </div>
+        <button className="btn-primary" disabled={m.isPending || phone.length !== 10}>{m.isPending ? "Saving…" : "Notify me"}</button>
+      </form>
+    </div>
+  );
+}
 
 function PartnerCard({ p, selected, onSelect }) {
   return (
@@ -57,6 +156,7 @@ export default function ServiceDetail() {
   const [pay, setPay] = useState(null);
 
   const service = useQuery({ queryKey: ["service", id], queryFn: () => api.get(`/services/${id}/`).then((r) => r.data) });
+  usePageMeta(service.data?.name, service.data ? `Book a verified ${service.data.name.toLowerCase()} near you. ${service.data.description || ""}`.trim() : undefined);
   const addresses = useQuery({ queryKey: ["addresses"], queryFn: () => api.get("/addresses/").then((r) => r.data), enabled: isCustomer });
 
   useEffect(() => {
@@ -145,6 +245,10 @@ export default function ServiceDetail() {
   if (service.error) return <div className="mx-auto max-w-3xl p-6"><ErrorBox error={service.error} /></div>;
   const s = service.data;
   const days = Array.from({ length: 7 }, (_, i) => todayISO(i));
+  const itemDurations = (s.items || []).map((i) => i.duration_minutes).filter(Boolean);
+  const typical = itemDurations.length ? Math.min(...itemDurations) : null;
+  const faqs = (s.faqs || []).map((f) => (Array.isArray(f) ? f : [f.q || f.question, f.a || f.answer])).filter(([q, a]) => q && a);
+  const areaName = address ? address.city : location.name;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
@@ -154,10 +258,30 @@ export default function ServiceDetail() {
           <div className="card">
             <p className="text-sm text-slate-500">{s.category_name}</p>
             <h1 className="text-2xl font-bold">{s.name}</h1>
-            <p className="mt-2 text-slate-600">{s.description}</p>
-            <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
-              <span className="flex items-center gap-1"><ShieldCheck className="h-4 w-4 text-emerald-600" /> {s.warranty_days}-day service warranty</span>
+            {s.description && <p className="mt-2 text-slate-600">{s.description}</p>}
+            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-600">
+              {s.warranty_days > 0 && <span className="flex items-center gap-1"><ShieldCheck className="h-4 w-4 text-emerald-600" /> {s.warranty_days}-day service warranty</span>}
+              {typical && <span className="flex items-center gap-1"><Clock className="h-4 w-4 text-brand-600" /> From {durationLabel(typical)}</span>}
+              <span className="flex items-center gap-1"><BadgeCheck className="h-4 w-4 text-brand-600" /> Verified professionals</span>
+              {s.supplies_mode === "included" && <span className="flex items-center gap-1"><Briefcase className="h-4 w-4 text-brand-600" /> Pro brings the kit</span>}
+              <a href="#reviews" className="flex items-center gap-1 hover:text-slate-900"><Star className="h-4 w-4 text-amber-500" /> Reviews</a>
             </div>
+            {(s.inclusions?.length > 0 || s.exclusions?.length > 0) && (
+              <div className="mt-5 grid gap-4 border-t pt-4 sm:grid-cols-2">
+                {s.inclusions?.length > 0 && (
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">What's included</p>
+                    <ul className="mt-2 space-y-1.5">{s.inclusions.map((t) => <li key={t} className="flex gap-2 text-sm text-slate-600"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />{t}</li>)}</ul>
+                  </div>
+                )}
+                {s.exclusions?.length > 0 && (
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">Not included</p>
+                    <ul className="mt-2 space-y-1.5">{s.exclusions.map((t) => <li key={t} className="flex gap-2 text-sm text-slate-600"><X className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />{t}</li>)}</ul>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="card">
@@ -177,7 +301,7 @@ export default function ServiceDetail() {
           <div className="card">
             <h2 className="mb-3 font-semibold">2. Who should come?</h2>
             {avail.isLoading ? <PageLoader /> : !available ? (
-              <Empty title="Not available in your area yet" text="We are adding partners in new areas every week. Try another location." />
+              <NotifyMe serviceId={s.id} serviceName={s.name} point={point} area={areaName} pincode={address?.pincode} user={user} />
             ) : (
               <div className="space-y-3">
                 <p className="text-xs text-slate-500">Each provider sets their own prices. The nearest one is selected — compare {options.length} nearby {options.length === 1 ? "provider" : "providers"} by distance, rating and price.</p>
@@ -278,6 +402,15 @@ export default function ServiceDetail() {
                 placeholder="What is the problem and what should be done? e.g. Kitchen sink pipe leaking under the basin, needs a new washer. 2nd floor, gate 3."
                 value={notes} onChange={(e) => setNotes(e.target.value)} />
               <p className={`mt-1 text-xs ${notesOk ? "text-slate-400" : "text-red-600"}`}>{notesOk ? "Thanks — this helps the professional come prepared." : `Please write at least 20 characters (${notes.trim().length}/20).`}</p>
+            </div>
+          )}
+
+          <ServiceReviews id={id} />
+
+          {faqs.length > 0 && (
+            <div>
+              <h2 className="mb-3 font-semibold">Questions about {s.name.toLowerCase()}</h2>
+              <Faq items={faqs} />
             </div>
           )}
         </div>

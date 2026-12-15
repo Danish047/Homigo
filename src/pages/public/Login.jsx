@@ -8,6 +8,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { api, errorMessage } from "../../api/client";
 import { homePathFor, useAuth } from "../../context/AuthContext";
+import { usePageMeta } from "../../hooks/usePublic";
 import { iconFor } from "../../lib/icons";
 
 const RESEND_AFTER = 30; // seconds
@@ -202,8 +203,8 @@ function MobileInput({ value, onChange, autoFocus, hint = "We'll send a one-time
 function Consent() {
   return (
     <p className="text-center text-xs leading-relaxed text-slate-400">
-      By continuing, you agree to Homigo's <span className="font-medium text-slate-500">Terms &amp; Conditions</span> and{" "}
-      <span className="font-medium text-slate-500">Privacy Policy</span>.
+      By continuing, you agree to Homigo's <Link to="/terms" target="_blank" className="font-medium text-slate-500 underline hover:text-slate-700">Terms &amp; Conditions</Link> and{" "}
+      <Link to="/privacy" target="_blank" className="font-medium text-slate-500 underline hover:text-slate-700">Privacy Policy</Link>.
     </p>
   );
 }
@@ -218,6 +219,7 @@ export default function Login({ staff = false }) {
   const [params] = useSearchParams();
   const audience = staff || params.get("as") === "staff" ? "staff" : params.get("as") === "partner" ? "partner" : "customer";
   const next = params.get("next");
+  usePageMeta(audience === "staff" ? "Staff login" : audience === "partner" ? "Partner login" : "Log in or sign up");
   const { user, login } = useAuth();
   const nav = useNavigate();
 
@@ -228,6 +230,8 @@ export default function Login({ staff = false }) {
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [isRegistered, setIsRegistered] = useState(true);
+  const [referral, setReferral] = useState(params.get("ref") || "");
+  const [whatsapp, setWhatsapp] = useState(false); // DPDP: consent must be an active choice, never pre-ticked
   const [busy, setBusy] = useState(false);
   const [resendIn, setResendIn] = useState(0);
   const otpRef = useRef(null);
@@ -291,6 +295,7 @@ export default function Login({ staff = false }) {
       const [first_name, ...rest] = name.trim().split(/\s+/);
       const { data } = await api.post("/auth/otp/verify/", {
         phone, otp, user_type: audience === "partner" ? "partner" : "customer", first_name: first_name || "", last_name: rest.join(" "),
+        ...(isRegistered ? {} : { referral_code: referral.trim(), whatsapp_opt_in: whatsapp }),
       });
       done(data);
     } catch (err) {
@@ -395,6 +400,13 @@ export default function Login({ staff = false }) {
                       </div>
                     )}
 
+                    {!isRegistered && audience === "customer" && (
+                      <div>
+                        <label htmlFor="ref" className="label">Referral code <span className="font-normal text-slate-400">(optional)</span></label>
+                        <input id="ref" className="input uppercase tracking-wider" maxLength={12} value={referral} onChange={(e) => setReferral(e.target.value.replace(/\s/g, ""))} placeholder="From a friend" />
+                      </div>
+                    )}
+
                     <div>
                       <label htmlFor="otp" className="label">Enter OTP</label>
                       <input
@@ -420,6 +432,13 @@ export default function Login({ staff = false }) {
                         )}
                       </div>
                     </div>
+
+                    {!isRegistered && (
+                      <label className="flex cursor-pointer items-start gap-2.5 text-sm text-slate-600">
+                        <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600" checked={whatsapp} onChange={(e) => setWhatsapp(e.target.checked)} />
+                        <span>Send me booking updates on WhatsApp <span className="block text-xs text-slate-400">You can turn this off any time in My account.</span></span>
+                      </label>
+                    )}
 
                     <button className="btn-primary w-full py-3 text-base" disabled={busy || otp.length < 4 || (!isRegistered && !name.trim())}>
                       {busy ? "Verifying..." : <>Verify & continue <CheckCircle2 className="h-4 w-4" /></>}

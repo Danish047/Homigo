@@ -176,6 +176,9 @@ export function Catalogue() {
           { name: "commission_override", label: "Commission override %", type: "number", hint: "Empty = plan commission" },
           { name: "is_active", label: "Active", type: "checkbox" }, { name: "gender_preference_allowed", label: "Gender preference allowed", type: "checkbox" },
           { name: "description", label: "Description", type: "textarea" },
+          { name: "inclusions", label: "What's included (one per line)", type: "lines", placeholder: "Inspection of the problem\nCleanup after work" },
+          { name: "exclusions", label: "Not included (one per line)", type: "lines", placeholder: "Spare parts (charged extra with your approval)" },
+          { name: "faqs", label: "FAQs (one per line: Question | Answer)", type: "faq", placeholder: "Do I need to buy parts? | No, the pro brings common parts and adds them to the bill only after you approve." },
           { name: "questions", label: "Customer questions (JSON)", type: "json", hint: '[{"key":"ac_type","label":"AC type","options":["Split","Window"]}]' },
           { name: "supplies_mode", label: "Supplies kit", type: "select", options: [{ value: "none", label: "Customer provides" }, { value: "included", label: "Pro always brings kit" }, { value: "optional", label: "Customer can ask for kit" }] },
           { name: "supplies_charge", label: "Kit charge (₹, 0 = free)", type: "number" },
@@ -360,4 +363,27 @@ export function TestimonialsAdmin() {
       { key: "quote", label: "Quote", render: (r) => <span className="line-clamp-2 max-w-xs text-xs">{r.quote}</span> },
       { key: "is_published", label: "Status", render: (r) => <Badge status={r.is_published ? "published" : "draft"} /> }]}
     fields={fields} defaults={{ audience: "customer", rating: 5, sort_order: 0, consent: false, is_published: false }} />;
+}
+
+/** 'Notify me' requests from areas with no live partner yet — shows where to onboard partners next. */
+export function ServiceLeads() {
+  return <CrudPage title="Unserved leads" subtitle="Customers who asked to be told when a service starts in their area."
+    endpoint="/admin/service-leads/" canCreate={false} canDelete={false}
+    columns={[{ key: "service_name", label: "Service" }, { key: "area", label: "Area" }, { key: "pincode", label: "PIN" },
+      { key: "phone", label: "Phone" }, { key: "name", label: "Name" },
+      { key: "created_at", label: "Asked on", render: (r) => new Date(r.created_at).toLocaleDateString("en-IN") },
+      { key: "status", label: "Status", render: (r) => <Badge status={r.status === "open" ? "pending" : r.status === "notified" ? "approved" : "closed"}>{r.status}</Badge> }]}
+    fields={[{ name: "status", label: "Status", type: "select", required: true, options: [{ value: "open", label: "Waiting" }, { value: "notified", label: "Customer notified" }, { value: "closed", label: "Closed" }] }]} />;
+}
+
+/** Messages from the public Contact page. */
+export function ContactMessages() {
+  return <CrudPage title="Contact messages" subtitle="Sent from the website Contact page (no login needed). Call or message back, then mark replied."
+    endpoint="/admin/contact-messages/" canCreate={false} canDelete={false}
+    columns={[{ key: "created_at", label: "Received", render: (r) => new Date(r.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) },
+      { key: "name", label: "Name" }, { key: "phone", label: "Phone" }, { key: "topic", label: "About" },
+      { key: "message", label: "Message", render: (r) => <span className="line-clamp-2 max-w-sm text-xs">{r.message}</span> },
+      { key: "status", label: "Status", render: (r) => <Badge status={r.status === "new" ? "pending" : r.status === "replied" ? "approved" : "closed"}>{r.status}</Badge> }]}
+    fields={[{ name: "status", label: "Status", type: "select", required: true, options: [{ value: "new", label: "New" }, { value: "replied", label: "Replied" }, { value: "closed", label: "Closed" }] },
+      { name: "note", label: "Internal note", type: "textarea" }]} />;
 }

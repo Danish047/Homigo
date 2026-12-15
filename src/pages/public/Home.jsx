@@ -15,6 +15,7 @@ import { PageLoader } from "../../components/ui";
 import { useLocation2 } from "../../context/LocationContext";
 import { money, plural } from "../../lib/format";
 import { iconFor } from "../../lib/icons";
+import { usePageMeta } from "../../hooks/usePublic";
 
 export function ServiceCard({ s }) {
   const Icon = iconFor(s.icon || s.category_icon);
@@ -86,6 +87,7 @@ function StatsBand() {
 }
 
 export default function Home() {
+  usePageMeta();
   const nav = useNavigate();
   const { location } = useLocation2();
   const [q, setQ] = useState("");

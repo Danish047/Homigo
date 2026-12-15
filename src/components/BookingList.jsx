@@ -43,7 +43,7 @@ export default function BookingList({ title = "Bookings", basePath, showCustomer
           {["payment_pending", "searching", "pending_acceptance", "confirmed", "assigned", "on_the_way", "arrived", "in_progress", "completion_requested", "completed", "cancelled", "no_show"].map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
         </select>
       )} />
-      <Tabs tabs={["upcoming", "today", "past", "all"]} value={bucket} onChange={setBucket} />
+      <Tabs tabs={["upcoming", "today", "completed", "cancelled", "all"]} value={bucket} onChange={setBucket} />
       {listOf(data).some((b) => b.platform_earning && !b.platform_earning.final) && <p className="mb-2 text-xs text-slate-500">* estimated until the booking is completed</p>}
       {isLoading ? <PageLoader /> : <DataTable columns={columns} rows={listOf(data)} onRowClick={(b) => nav(`${basePath}/${b.id}`)} empty="No bookings here" />}
     </div>

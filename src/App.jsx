@@ -1,6 +1,6 @@
 import {
   BadgeCheck, BarChart3, Bell, BellRing, Briefcase, CalendarCheck, ClipboardList, CreditCard, Headphones, LayoutDashboard,
-  ListChecks, Settings as SettingsIcon, ShieldCheck, Star, Tag, UserCog, Users as UsersIcon, Wallet, Wrench, Quote, MessagesSquare,
+  ListChecks, Settings as SettingsIcon, ShieldCheck, Star, Tag, UserCog, Users as UsersIcon, Wallet, Wrench, Quote, MessagesSquare, Inbox, MapPinned,
 } from "lucide-react";
 import { Route, Routes } from "react-router-dom";
 import BookingDetail from "./components/BookingDetail";
@@ -12,7 +12,7 @@ import { Empty } from "./components/ui";
 import AdminDashboard from "./pages/admin/Dashboard";
 import Verification from "./pages/admin/Verification";
 import AssistChats from "./pages/admin/AssistChats";
-import { AuditLogs, Catalogue, Coworkers, Finance, OffersAdmin, Partners, Plans, ReviewsModeration, Settings, TestimonialsAdmin, Users } from "./pages/admin/Admin";
+import { AuditLogs, Catalogue, ContactMessages, Coworkers, Finance, OffersAdmin, Partners, Plans, ReviewsModeration, ServiceLeads, Settings, TestimonialsAdmin, Users } from "./pages/admin/Admin";
 import Jobs from "./pages/coworker/Jobs";
 import Account from "./pages/customer/Account";
 import Support from "./pages/customer/Support";
@@ -33,6 +33,8 @@ import FaqPage from "./pages/public/FaqPage";
 import HowItWorks from "./pages/public/HowItWorks";
 import PartnerJoin from "./pages/public/PartnerJoin";
 import { About, Offers } from "./pages/public/Static";
+import Contact from "./pages/public/Contact";
+import { Privacy, RefundPolicy, Terms } from "./pages/public/Policies";
 
 const partnerMenu = [
   { to: "/partner", label: "Dashboard", icon: LayoutDashboard, end: true },
@@ -69,6 +71,8 @@ const adminMenu = [
   { to: "/admin/testimonials", label: "Testimonials", icon: Quote },
   { to: "/admin/tickets", label: "Support tickets", icon: Headphones },
   { to: "/admin/chats", label: "Chat sessions", icon: MessagesSquare },
+  { to: "/admin/contact-messages", label: "Contact messages", icon: Inbox },
+  { to: "/admin/leads", label: "Unserved leads", icon: MapPinned },
   { to: "/admin/users", label: "Users & staff", icon: UserCog },
   { to: "/admin/settings", label: "Settings", icon: SettingsIcon },
   { to: "/admin/audit", label: "Audit logs", icon: ShieldCheck },
@@ -85,6 +89,10 @@ export default function App() {
         <Route path="services/:id" element={<ServiceDetail />} />
         <Route path="offers" element={<Offers />} />
         <Route path="about" element={<About />} />
+        <Route path="contact" element={<Contact />} />
+        <Route path="terms" element={<Terms />} />
+        <Route path="privacy" element={<Privacy />} />
+        <Route path="refund-policy" element={<RefundPolicy />} />
         <Route path="partner/join" element={<PartnerJoin />} />
         <Route path="how-it-works" element={<HowItWorks />} />
         <Route path="faq" element={<FaqPage />} />
@@ -136,6 +144,8 @@ export default function App() {
         <Route path="testimonials" element={<TestimonialsAdmin />} />
         <Route path="tickets" element={<Support admin />} />
         <Route path="chats" element={<AssistChats />} />
+        <Route path="contact-messages" element={<ContactMessages />} />
+        <Route path="leads" element={<ServiceLeads />} />
         <Route path="users" element={<Users />} />
         <Route path="settings" element={<Settings />} />
         <Route path="audit" element={<AuditLogs />} />

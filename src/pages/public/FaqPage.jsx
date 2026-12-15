@@ -2,8 +2,10 @@ import { MessageCircle } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Faq, Reveal } from "../../components/Reveal";
 import { FAQ_TABS, FAQS } from "../../content/faqs";
+import { usePageMeta } from "../../hooks/usePublic";
 
 export default function FaqPage() {
+  usePageMeta("FAQs", "Answers about booking, payments, cancellations and joining Homigo as a partner.");
   const [params, setParams] = useSearchParams();
   const tab = FAQS[params.get("for")] ? params.get("for") : "customer";
   return (
@@ -28,7 +30,7 @@ export default function FaqPage() {
           <div className="mt-10 flex flex-col items-center gap-3 rounded-3xl bg-slate-50 p-8 text-center ring-1 ring-slate-200">
             <MessageCircle className="h-8 w-8 text-brand-600" />
             <p className="text-lg font-semibold text-slate-900">Didn't find your answer?</p>
-            <Link to="/support" className="btn-primary">Contact support</Link>
+            <Link to="/contact" className="btn-primary">Contact support</Link>
           </div>
         </Reveal>
       </section>

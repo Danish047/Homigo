@@ -6,6 +6,7 @@ import {
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Reveal } from "../../components/Reveal";
+import { usePageMeta } from "../../hooks/usePublic";
 
 const FLOWS = {
   customer: {
@@ -57,6 +58,7 @@ const FLOWS = {
 const KEYS = Object.keys(FLOWS);
 
 export default function HowItWorks() {
+  usePageMeta("How it works", "How booking a verified professional on Homigo works, step by step.");
   const [params, setParams] = useSearchParams();
   const initial = KEYS.includes(params.get("for")) ? params.get("for") : "customer";
   const [tab, setTab] = useState(initial);

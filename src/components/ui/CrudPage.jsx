@@ -86,6 +86,9 @@ function CrudForm({ record, fields, defaults, endpoint, multipart, onClose, onSa
   const initial = { ...defaults, ...record };
   fields.forEach((f) => {
     if (f.type === "json") initial[f.name] = JSON.stringify(initial[f.name] ?? (f.default || []), null, 0);
+    // "lines": one entry per line (a JSON list underneath); "faq": "Question | Answer" per line -> [{q, a}]
+    if (f.type === "lines") initial[f.name] = (initial[f.name] || []).join("\n");
+    if (f.type === "faq") initial[f.name] = (initial[f.name] || []).map((x) => (Array.isArray(x) ? x.join(" | ") : `${x.q || ""} | ${x.a || ""}`)).join("\n");
     if (f.type === "datetime") initial[f.name] = toLocalInput(initial[f.name]);
     if (f.type === "file") delete initial[f.name];
     if (f.type === "multiselect") initial[f.name] = (initial[f.name] || []).map(String);
@@ -97,6 +100,9 @@ function CrudForm({ record, fields, defaults, endpoint, multipart, onClose, onSa
       fields.forEach((f) => {
         let v = values[f.name];
         if (f.type === "json") v = v ? JSON.parse(v) : [];
+        if (f.type === "lines") v = (v || "").split("\n").map((x) => x.trim()).filter(Boolean);
+        if (f.type === "faq") v = (v || "").split("\n").map((x) => x.split("|")).filter((p) => p.length >= 2 && p[0].trim() && p.slice(1).join("|").trim())
+          .map((p) => ({ q: p[0].trim(), a: p.slice(1).join("|").trim() }));
         if (f.type === "number") v = v === "" || v === null ? null : Number(v);
         if (f.type === "datetime") v = v ? new Date(v).toISOString() : null;
         if (f.type === "select" && v === "") v = null;
@@ -127,14 +133,16 @@ function CrudForm({ record, fields, defaults, endpoint, multipart, onClose, onSa
         className="grid gap-4 sm:grid-cols-2"
       >
         {fields.map((f) => (
-          <div key={f.name} className={f.type === "textarea" || f.type === "json" || f.full ? "sm:col-span-2" : ""}>
+          <div key={f.name} className={["textarea", "json", "lines", "faq"].includes(f.type) || f.full ? "sm:col-span-2" : ""}>
             {f.type === "checkbox" ? (
               <label className="mt-6 flex items-center gap-2 text-sm">
                 <input type="checkbox" {...register(f.name)} className="h-4 w-4" /> {f.label}
               </label>
             ) : (
               <Field label={f.label + (f.required ? " *" : "")} hint={f.hint} error={formState.errors[f.name] && "Required"}>
-                {f.type === "textarea" || f.type === "json" ? (
+                {f.type === "lines" || f.type === "faq" ? (
+                  <textarea rows={4} className="input text-sm" placeholder={f.placeholder} {...register(f.name, { required: f.required })} />
+                ) : f.type === "textarea" || f.type === "json" ? (
                   <textarea rows={3} className="input font-mono text-xs" {...register(f.name, { required: f.required })} />
                 ) : f.type === "select" || f.type === "multiselect" ? (
                   <select className="input" multiple={f.type === "multiselect"} {...register(f.name, { required: f.required })}>
