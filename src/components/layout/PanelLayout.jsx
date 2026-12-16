@@ -1,6 +1,7 @@
 import { LogOut, Menu, X } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import Avatar from "../Avatar";
 import { useAuth } from "../../context/AuthContext";
 import useNotificationPopup from "../../hooks/useNotificationPopup";
 import { Logo } from "./PublicLayout";
@@ -35,8 +36,13 @@ export default function PanelLayout({ menu, title }) {
         ))}
       </nav>
       <div className="border-t p-4">
-        <p className="truncate text-sm font-semibold">{user?.full_name}</p>
-        <p className="text-xs text-slate-500">{user?.phone}</p>
+        <div className="flex items-center gap-3">
+          <Avatar user={user} size="md" />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold">{user?.full_name}</p>
+            <p className="text-xs text-slate-500">{user?.phone}</p>
+          </div>
+        </div>
         <button
           className="mt-3 flex items-center gap-2 text-sm text-red-600"
           onClick={async () => {

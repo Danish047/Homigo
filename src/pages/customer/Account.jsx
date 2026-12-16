@@ -1,15 +1,53 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Gift, MessageCircle, Receipt, Share2, Trash2 } from "lucide-react";
+import { Camera, Copy, Gift, MessageCircle, Receipt, Share2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { api, errorMessage, listOf } from "../../api/client";
 import AddressForm from "../../components/AddressForm";
+import Avatar from "../../components/Avatar";
 import { Badge, Empty, Field, Modal, PageHeader } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { usePageMeta } from "../../hooks/usePublic";
 import { dateOnly, money } from "../../lib/format";
+
+/** Profile photo: shows the saved photo (or initials) and lets the user upload a new one. */
+function PhotoPicker({ user, setUser }) {
+  const upload = useMutation({
+    mutationFn: (file) => {
+      const fd = new FormData();
+      fd.append("avatar", file);
+      return api.patch("/me/avatar/", fd).then(() => api.get("/me/")).then((r) => r.data);
+    },
+    onSuccess: (d) => { setUser(d); toast.success("Photo updated"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const pick = (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    if (!f.type.startsWith("image/")) return toast.error("Choose an image file");
+    if (f.size > 5 * 1024 * 1024) return toast.error("Photo must be under 5 MB");
+    upload.mutate(f);
+  };
+  return (
+    <div className="flex items-center gap-4">
+      <div className="relative">
+        <Avatar user={user} size="lg" />
+        <label className="absolute -bottom-1 -right-1 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-brand-600 text-white shadow ring-2 ring-white hover:bg-brand-700" title="Change photo">
+          <Camera className="h-4 w-4" />
+          <input type="file" accept="image/*" className="sr-only" onChange={pick} disabled={upload.isPending} />
+        </label>
+      </div>
+      <div className="text-sm">
+        <p className="font-semibold">{user.full_name || "Add your name"}</p>
+        <p className="text-slate-500">{upload.isPending ? "Uploading…" : user.avatar ? "Tap the camera to change your photo" : "Add a photo so professionals recognise you"}</p>
+        {user.google_linked && <p className="mt-1 text-xs text-emerald-700">Google account linked{user.email ? ` · ${user.email}` : ""}</p>}
+      </div>
+    </div>
+  );
+}
 
 /** Invite friends: share the personal code / link. */
 function ReferCard({ user }) {
@@ -153,6 +191,7 @@ export default function Account() {
         <div className="space-y-6">
           <form className="card space-y-3" onSubmit={handleSubmit((v) => save.mutate(v))}>
             <h2 className="font-semibold">Profile</h2>
+            <PhotoPicker user={user} setUser={setUser} />
             <div className="grid grid-cols-2 gap-3">
               <Field label="First name"><input className="input" {...register("first_name")} /></Field>
               <Field label="Last name"><input className="input" {...register("last_name")} /></Field>

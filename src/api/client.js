@@ -72,3 +72,14 @@ export function toFormData(obj) {
   });
   return fd;
 }
+
+/** Media from the API (profile photos ...) comes as an absolute URL or a /media/... path; make it loadable. */
+export function mediaUrl(path) {
+  if (!path) return "";
+  if (/^(https?:|data:|blob:)/.test(path)) return path;
+  try {
+    return new URL(path, api.defaults.baseURL).href;
+  } catch {
+    return path;
+  }
+}

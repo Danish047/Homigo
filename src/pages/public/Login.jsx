@@ -10,6 +10,7 @@ import { api, errorMessage } from "../../api/client";
 import { homePathFor, useAuth } from "../../context/AuthContext";
 import { usePageMeta } from "../../hooks/usePublic";
 import { iconFor } from "../../lib/icons";
+import GoogleButton from "../../components/GoogleButton";
 
 const RESEND_AFTER = 30; // seconds
 const VALID_MOBILE = /^[6-9]\d{9}$/;
@@ -231,7 +232,8 @@ export default function Login({ staff = false }) {
   const [showPw, setShowPw] = useState(false);
   const [isRegistered, setIsRegistered] = useState(true);
   const [referral, setReferral] = useState(params.get("ref") || "");
-  const [whatsapp, setWhatsapp] = useState(false); // DPDP: consent must be an active choice, never pre-ticked
+  const [whatsapp, setWhatsapp] = useState(false);
+  const [google, setGoogle] = useState(null); // {token, profile} after "Continue with Google", until the mobile is verified // DPDP: consent must be an active choice, never pre-ticked
   const [busy, setBusy] = useState(false);
   const [resendIn, setResendIn] = useState(0);
   const otpRef = useRef(null);
@@ -283,6 +285,21 @@ export default function Login({ staff = false }) {
     }
   };
 
+  const googleLogin = async (credential) => {
+    setBusy(true);
+    try {
+      const { data } = await api.post("/auth/google/", { credential, user_type: audience === "partner" ? "partner" : "customer" });
+      if (data.token) return done(data);
+      setGoogle({ token: data.google_token, profile: data.profile });
+      if (data.profile?.name) setName((n) => n || data.profile.name);
+      toast.success("Google account connected. Now verify your mobile number.");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const sendOtp = (e) => {
     e.preventDefault();
     if (phoneOk) requestOtp();
@@ -296,6 +313,7 @@ export default function Login({ staff = false }) {
       const { data } = await api.post("/auth/otp/verify/", {
         phone, otp, user_type: audience === "partner" ? "partner" : "customer", first_name: first_name || "", last_name: rest.join(" "),
         ...(isRegistered ? {} : { referral_code: referral.trim(), whatsapp_opt_in: whatsapp }),
+        ...(google ? { google_token: google.token } : {}),
       });
       done(data);
     } catch (err) {
@@ -377,10 +395,21 @@ export default function Login({ staff = false }) {
                   </form>
                 ) : step === 1 ? (
                   <form onSubmit={sendOtp} className="space-y-4">
+                    {google && (
+                      <div className="flex items-center gap-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
+                        {google.profile?.picture && <img src={google.profile.picture} alt="" referrerPolicy="no-referrer" className="h-9 w-9 rounded-full" />}
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold">{google.profile?.name || "Google account"} {google.profile?.email && <span className="font-normal text-emerald-700">· {google.profile.email}</span>}</p>
+                          <p className="text-xs text-emerald-700">One last step: verify your mobile number. Next time, Google logs you in directly.</p>
+                        </div>
+                        <button type="button" className="ml-auto text-xs font-medium text-emerald-800 underline" onClick={() => setGoogle(null)}>Remove</button>
+                      </div>
+                    )}
                     <MobileInput value={phone} onChange={setPhone} autoFocus />
                     <button className="btn-primary w-full py-3 text-base" disabled={busy || !phoneOk}>
                       {busy ? "Sending OTP..." : <>Get OTP <ArrowRight className="h-4 w-4" /></>}
                     </button>
+                    {!google && <GoogleButton onCredential={googleLogin} />}
                     <Consent />
                   </form>
                 ) : (

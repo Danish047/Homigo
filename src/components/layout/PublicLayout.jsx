@@ -1,8 +1,9 @@
-import { Bell, Home, LogOut, MapPin, Menu, User, X } from "lucide-react";
+import { Bell, Home, LogOut, MapPin, Menu, X } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { SocialRail, SocialRow } from "../marketing/Social";
 import toast from "react-hot-toast";
+import Avatar from "../Avatar";
 import { homePathFor, useAuth } from "../../context/AuthContext";
 import { CITIES, useLocation2 } from "../../context/LocationContext";
 import { Modal } from "../ui";
@@ -110,8 +111,8 @@ export default function PublicLayout() {
                 {user.user_type !== "customer" ? (
                   <Link to={homePathFor(user)} className="btn-primary btn-sm">Open panel</Link>
                 ) : (
-                  <Link to="/account" className="rounded-lg p-2 hover:bg-slate-100" aria-label="Account">
-                    <User className="h-5 w-5" />
+                  <Link to="/account" className="rounded-full p-1 hover:bg-slate-100" aria-label="Account">
+                    <Avatar user={user} />
                   </Link>
                 )}
                 <button
